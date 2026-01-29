@@ -14,91 +14,50 @@ Bu proje, yerel makinede bağlı bir web kamerasından (veya benzeri bir medya k
 - WebSocket veya benzeri gerçek zamanlı yayın mekanizmaları (uygulamaya göre genişletilebilir)
 
 ## Özellikler
+# Local Cam Broadcast
 
-- Hızlı başlatma ve lokalde yayın
-- Geliştirmeye elverişli, TypeScript ile yazılmış sunucu
-- Kolay yapılandırma için çevresel değişken desteği
+Lightweight Node.js/TypeScript project for broadcasting a local webcam stream over a LAN using WebRTC and Socket.IO.
 
-## Gereksinimler
+Key goals:
+- Provide a minimal signaling server for WebRTC-based local camera streaming.
+- Support quick local development and simple deployment.
 
-- Node.js 16+ (veya proje için uygun LTS sürümü)
-- npm veya yarn
+Requirements
+- Node.js 16+ (LTS recommended)
+- npm or yarn
 
-## Kurulum
-
-1. Depoyu klonlayın veya indirin.
-2. Proje dizinine gidin:
-
-```bash
-cd "Local Cam Broadcast"
-```
-
-3. Bağımlılıkları yükleyin:
+Quick start
+1. Install dependencies:
 
 ```bash
 npm install
-# veya
-yarn install
 ```
 
-## Konfigürasyon
-
-- Gerekirse `.env` dosyası oluşturarak veya işletim sistemi ortam değişkenleri ile yapılandırma yapın.
-- Örnek değişkenler (server port vb.):
-
-```
-PORT=3000
-CAM_DEVICE_INDEX=0
-```
-
-`CAM_DEVICE_INDEX` uygulamaya bağlıdır; yerel kamerayı seçmek için kullanılır (uygulamada destekleniyorsa).
-
-## Geliştirme (Development)
-
-- TypeScript ile geliştirme yaparken proje kökünde şu komutları kullanın:
+2. Run in development:
 
 ```bash
-# Projeyi derlemeden çalıştırmak (ts-node/ts-node-dev yüklü ise)
 npm run dev
+```
 
-# Veya önce derleme sonra çalıştırma
+3. Build for production:
+
+```bash
 npm run build
 npm start
 ```
 
-- `package.json` içindeki script'ler proje yapılandırmasına göre özelleştirilebilir.
+Configuration
+- The server listens on `PORT` (defaults to `3000`). You can set environment variables or use a `.env`.
 
-## Üretim (Production)
+Files
+- `src/server.ts` — TypeScript signaling server (Socket.IO + HTTP static host)
+- `public/index.html` — Minimal browser client demonstrating broadcaster/watcher flows
 
-1. Derleme:
+Contributing
+- Pull requests are welcome. Please keep changes focused and add brief descriptions.
 
-```bash
-npm run build
-```
+License
+- MIT — see LICENSE file.
 
-2. Üretimde çalıştırma:
-
-```bash
-npm start
-```
-
-Üretim ortamında, ters proxy (ör. Nginx) ve TLS kullanmayı düşünün.
-
-## Kullanım
-
-- Tarayıcıdan veya WebSocket/RTSP destekli istemciden sunucuya bağlanarak canlı akışı görüntüleyin. Projedeki `src/server.ts` giriş noktasıdır.
-
-## Katkıda Bulunma
-
-- İyileştirmeler, hatalar ve yeni özellik teklifleri için pull request açabilirsiniz.
-- Kod stilini koruyun ve küçük bir açıklama ekleyin.
-
-## Lisans
-
-- Bu depo için uygun lisansı ekleyin (ör. MIT). Eğer lisans yoksa, katkıda bulunmadan önce lisans eklemeyi düşünün.
-
----
-
-Eğer isterseniz README'yi projenin gerçek yapılandırmasına göre (örn. `server.ts` içindeki gerçek PORT ve çalışma biçimi) daha ayrıntılı hale getirebilirim.
-npm run dev
-npx localtunnel --port 3000
+Notes
+- This project is intentionally minimal. Enhance STUN/TURN configuration, security, and production readiness as needed.

@@ -38,10 +38,10 @@
     </style>
   </head>
   <body>
-    <h1>WebRTC Yayın Platformu</h1>
+    <h1>WebRTC Local Camera Broadcast</h1>
     <div class="controls">
-      <button id="btnBroadcast">Yayın Başlat (Broadcaster)</button>
-      <button id="btnWatch">İzle (Watcher)</button>
+      <button id="btnBroadcast">Start Broadcast (Broadcaster)</button>
+      <button id="btnWatch">Watch Stream (Watcher)</button>
     </div>
     <video id="videoElement" autoplay playsinline muted></video>
 
@@ -49,18 +49,18 @@
       const socket = io();
       const videoElement = document.getElementById("videoElement");
 
-      // Google'ın ücretsiz STUN sunucuları (NAT arkasından geçmek için şart)
+      // Public STUN servers (needed for NAT traversal)
       const peerConnectionConfig = {
         iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
       };
 
-      let peerConnections = {}; // İzleyiciler için bağlantı listesi (Yayıncı tarafında)
+      let peerConnections = {}; // Peer connections keyed by watcher id (broadcaster side)
       let localStream;
       let peerConnection; // İzleyici tarafında tek bağlantı
 
-      // --- BUTON İŞLEMLERİ ---
+      // --- BUTTON ACTIONS ---
 
-      // 1. Yayıncı Olma
+      // 1. Become a broadcaster
       document.getElementById("btnBroadcast").onclick = async () => {
         try {
           // Kamerayı al (Ses ve Görüntü)
@@ -69,31 +69,31 @@
             audio: true,
           });
           videoElement.srcObject = stream;
-          videoElement.muted = true; // Kendi sesini duyma
+          videoElement.muted = true; // Mute local playback
           localStream = stream;
           socket.emit("broadcaster");
           document.querySelector(".controls").style.display = "none";
-          console.log("Yayın başladı.");
+          console.log("Broadcast started.");
         } catch (error) {
-          console.error("Kamera hatası:", error);
+          console.error("Camera error:", error);
         }
       };
 
-      // 2. İzleyici Olma
+      // 2. Become a watcher
       document.getElementById("btnWatch").onclick = () => {
         socket.emit("watcher");
         document.querySelector(".controls").style.display = "none";
-        console.log("İzleme isteği gönderildi.");
+        console.log("Watcher request sent.");
       };
 
-      // --- SOCKET OLAYLARI ---
+      // --- SOCKET EVENTS ---
 
-      // A. Yayıncı: Yeni bir izleyici geldiğinde ona özel bir PeerConnection açar
+      // A. Broadcaster: creates a PeerConnection per watcher
       socket.on("watcher", (id) => {
         const peerConnection = new RTCPeerConnection(peerConnectionConfig);
         peerConnections[id] = peerConnection;
 
-        // Yayını bu bağlantıya ekle
+        // Add local tracks to this connection
         localStream
           .getTracks()
           .forEach((track) => peerConnection.addTrack(track, localStream));
@@ -105,7 +105,7 @@
           }
         };
 
-        // Teklif oluştur (Offer)
+        // Create an offer
         peerConnection
           .createOffer()
           .then((sdp) => peerConnection.setLocalDescription(sdp))
@@ -114,7 +114,7 @@
           });
       });
 
-      // B. İzleyici: Yayıncıdan gelen teklifi alır
+      // B. Watcher: receives an offer from the broadcaster
       socket.on("offer", (id, description) => {
         peerConnection = new RTCPeerConnection(peerConnectionConfig);
 
@@ -126,14 +126,14 @@
             socket.emit("answer", id, peerConnection.localDescription);
           });
 
-        // Yayıncıdan görüntü geldiğinde ekrana bas
+        // When a remote track arrives, attach it to the video element
         peerConnection.ontrack = (event) => {
           videoElement.srcObject = event.streams[0];
-          // Video yüklendiğinde oynatmayı zorla
+          // Attempt autoplay when metadata is ready
           videoElement.onloadedmetadata = () => {
             videoElement
               .play()
-              .catch((e) => console.error("Otomatik oynatma hatası:", e));
+              .catch((e) => console.error("Autoplay error:", e));
           };
         };
 
@@ -144,12 +144,12 @@
         };
       });
 
-      // C. Yayıncı: İzleyiciden gelen cevabı alır
+      // C. Broadcaster: receives answers from watchers
       socket.on("answer", (id, description) => {
         peerConnections[id].setRemoteDescription(description);
       });
 
-      // D. Her iki taraf: ICE Candidate değişimi
+      // D. Both sides: ICE candidate exchange
       socket.on("candidate", (id, candidate) => {
         const conn = peerConnection ? peerConnection : peerConnections[id];
         if (conn) {
@@ -157,7 +157,7 @@
         }
       });
 
-      // E. Bağlantı kopması
+      // E. Peer disconnect
       socket.on("disconnectPeer", (id) => {
         if (peerConnections[id]) {
           peerConnections[id].close();
@@ -166,7 +166,7 @@
       });
 
       socket.on("broadcaster", () => {
-        console.log("Yayıncı aktif.");
+        console.log("Broadcaster active.");
       });
     </script>
   </body>

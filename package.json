@@ -1,15 +1,19 @@
 {
   "name": "local-cam-broadcast",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Lightweight local webcam broadcast server using WebRTC and Socket.IO (TypeScript)",
+  "main": "dist/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "ts-node src/server.ts"
+    "test": "echo \"No tests available\" && exit 0",
+    "dev": "nodemon --watch src --exec ts-node src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "lint": "eslint 'src/**/*.{ts,js}' --ext .ts --fix",
+    "format": "prettier --write \"**/*.{ts,js,json,md,html}\""
   },
-  "keywords": [],
+  "keywords": ["webrtc","socket.io","typescript","streaming","camera"],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "express": "^5.2.1",

@@ -8,10 +8,10 @@ const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer);
 
-// Statik dosyaları sun (public klasörü)
+// Serve static files from the public folder
 app.use(express.static(path.join(__dirname, '../public')));
 
-// İstemci tiplerini tanımlayalım (Best Practice)
+// Basic server-to-client event typings (expand as needed)
 interface ServerToClientEvents {
     offer: (id: string, description: any) => void;
     answer: (id: string, description: any) => void;
@@ -24,23 +24,22 @@ interface ServerToClientEvents {
 let broadcasterId: string | null = null;
 
 io.on('connection', (socket: Socket) => {
-    console.log('Yeni bağlantı:', socket.id);
+    console.log('New connection:', socket.id);
 
-    // Yayıncı olduğunu bildiren olay
+    // A client announces itself as the broadcaster
     socket.on('broadcaster', () => {
         broadcasterId = socket.id;
         socket.broadcast.emit('broadcaster');
     });
 
-    // İzleyici bağlandığında
+    // A watcher joins and the server notifies the broadcaster
     socket.on('watcher', () => {
         if (broadcasterId) {
-            // Yayıncıya yeni bir izleyici geldiğini söyle
             io.to(broadcasterId).emit('watcher', socket.id);
         }
     });
 
-    // WebRTC Sinyalleşme Olayları (SDP ve ICE Candidate değişimi)
+    // WebRTC signaling: forward SDP and ICE candidates between peers
     socket.on('offer', (id: string, message: any) => {
         io.to(id).emit('offer', socket.id, message);
     });
@@ -56,12 +55,12 @@ io.on('connection', (socket: Socket) => {
     socket.on('disconnect', () => {
         io.emit('disconnectPeer', socket.id);
         if (socket.id === broadcasterId) {
-            broadcasterId = null; // Yayıncı giderse temizle
+            broadcasterId = null;
         }
     });
 });
 
 const PORT = process.env.PORT || 3000;
 httpServer.listen(PORT, () => {
-    console.log(`Sunucu çalışıyor: http://localhost:${PORT}`);
+    console.log(`Server running: http://localhost:${PORT}`);
 });
