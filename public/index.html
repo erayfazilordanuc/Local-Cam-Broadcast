@@ -1,137 +1,173 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
+  <head>
+    <meta charset="UTF-8" />
     <title>WebRTC TypeScript Stream</title>
     <script src="/socket.io/socket.io.js"></script>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background: #1a1a1a; color: white; display: flex; flex-direction: column; align-items: center; }
-        video { width: 80%; max-width: 800px; background: #000; border-radius: 8px; margin-top: 20px; }
-        .controls { margin-top: 20px; }
-        button { padding: 10px 20px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; font-size: 16px; }
-        button:hover { background: #0056b3; }
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: #1a1a1a;
+        color: white;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      video {
+        width: 80%;
+        max-width: 800px;
+        background: #000;
+        border-radius: 8px;
+        margin-top: 20px;
+      }
+      .controls {
+        margin-top: 20px;
+      }
+      button {
+        padding: 10px 20px;
+        cursor: pointer;
+        background: #007bff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 16px;
+      }
+      button:hover {
+        background: #0056b3;
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
     <h1>WebRTC Yayın Platformu</h1>
     <div class="controls">
-        <button id="btnBroadcast">Yayın Başlat (Broadcaster)</button>
-        <button id="btnWatch">İzle (Watcher)</button>
+      <button id="btnBroadcast">Yayın Başlat (Broadcaster)</button>
+      <button id="btnWatch">İzle (Watcher)</button>
     </div>
     <video id="videoElement" autoplay playsinline muted></video>
 
     <script>
-        const socket = io();
-        const videoElement = document.getElementById('videoElement');
-        
-        // Google'ın ücretsiz STUN sunucuları (NAT arkasından geçmek için şart)
-        const peerConnectionConfig = {
-            'iceServers': [
-                { 'urls': 'stun:stun.l.google.com:19302' }
-            ]
+      const socket = io();
+      const videoElement = document.getElementById("videoElement");
+
+      // Google'ın ücretsiz STUN sunucuları (NAT arkasından geçmek için şart)
+      const peerConnectionConfig = {
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      };
+
+      let peerConnections = {}; // İzleyiciler için bağlantı listesi (Yayıncı tarafında)
+      let localStream;
+      let peerConnection; // İzleyici tarafında tek bağlantı
+
+      // --- BUTON İŞLEMLERİ ---
+
+      // 1. Yayıncı Olma
+      document.getElementById("btnBroadcast").onclick = async () => {
+        try {
+          // Kamerayı al (Ses ve Görüntü)
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: true,
+          });
+          videoElement.srcObject = stream;
+          videoElement.muted = true; // Kendi sesini duyma
+          localStream = stream;
+          socket.emit("broadcaster");
+          document.querySelector(".controls").style.display = "none";
+          console.log("Yayın başladı.");
+        } catch (error) {
+          console.error("Kamera hatası:", error);
+        }
+      };
+
+      // 2. İzleyici Olma
+      document.getElementById("btnWatch").onclick = () => {
+        socket.emit("watcher");
+        document.querySelector(".controls").style.display = "none";
+        console.log("İzleme isteği gönderildi.");
+      };
+
+      // --- SOCKET OLAYLARI ---
+
+      // A. Yayıncı: Yeni bir izleyici geldiğinde ona özel bir PeerConnection açar
+      socket.on("watcher", (id) => {
+        const peerConnection = new RTCPeerConnection(peerConnectionConfig);
+        peerConnections[id] = peerConnection;
+
+        // Yayını bu bağlantıya ekle
+        localStream
+          .getTracks()
+          .forEach((track) => peerConnection.addTrack(track, localStream));
+
+        // ICE Candidate (Yol bulma) olayları
+        peerConnection.onicecandidate = (event) => {
+          if (event.candidate) {
+            socket.emit("candidate", id, event.candidate);
+          }
         };
 
-        let peerConnections = {}; // İzleyiciler için bağlantı listesi (Yayıncı tarafında)
-        let localStream;
-        let peerConnection; // İzleyici tarafında tek bağlantı
+        // Teklif oluştur (Offer)
+        peerConnection
+          .createOffer()
+          .then((sdp) => peerConnection.setLocalDescription(sdp))
+          .then(() => {
+            socket.emit("offer", id, peerConnection.localDescription);
+          });
+      });
 
-        // --- BUTON İŞLEMLERİ ---
-        
-        // 1. Yayıncı Olma
-        document.getElementById('btnBroadcast').onclick = async () => {
-            try {
-                // Kamerayı al (Ses ve Görüntü)
-                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-                videoElement.srcObject = stream;
-                videoElement.muted = true; // Kendi sesini duyma
-                localStream = stream;
-                socket.emit('broadcaster');
-                document.querySelector('.controls').style.display = 'none';
-                console.log("Yayın başladı.");
-            } catch (error) {
-                console.error('Kamera hatası:', error);
-            }
+      // B. İzleyici: Yayıncıdan gelen teklifi alır
+      socket.on("offer", (id, description) => {
+        peerConnection = new RTCPeerConnection(peerConnectionConfig);
+
+        peerConnection
+          .setRemoteDescription(description)
+          .then(() => peerConnection.createAnswer())
+          .then((sdp) => peerConnection.setLocalDescription(sdp))
+          .then(() => {
+            socket.emit("answer", id, peerConnection.localDescription);
+          });
+
+        // Yayıncıdan görüntü geldiğinde ekrana bas
+        peerConnection.ontrack = (event) => {
+          videoElement.srcObject = event.streams[0];
+          // Video yüklendiğinde oynatmayı zorla
+          videoElement.onloadedmetadata = () => {
+            videoElement
+              .play()
+              .catch((e) => console.error("Otomatik oynatma hatası:", e));
+          };
         };
 
-        // 2. İzleyici Olma
-        document.getElementById('btnWatch').onclick = () => {
-            socket.emit('watcher');
-            document.querySelector('.controls').style.display = 'none';
-            console.log("İzleme isteği gönderildi.");
+        peerConnection.onicecandidate = (event) => {
+          if (event.candidate) {
+            socket.emit("candidate", id, event.candidate);
+          }
         };
+      });
 
-        // --- SOCKET OLAYLARI ---
+      // C. Yayıncı: İzleyiciden gelen cevabı alır
+      socket.on("answer", (id, description) => {
+        peerConnections[id].setRemoteDescription(description);
+      });
 
-        // A. Yayıncı: Yeni bir izleyici geldiğinde ona özel bir PeerConnection açar
-        socket.on('watcher', id => {
-            const peerConnection = new RTCPeerConnection(peerConnectionConfig);
-            peerConnections[id] = peerConnection;
+      // D. Her iki taraf: ICE Candidate değişimi
+      socket.on("candidate", (id, candidate) => {
+        const conn = peerConnection ? peerConnection : peerConnections[id];
+        if (conn) {
+          conn.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      });
 
-            // Yayını bu bağlantıya ekle
-            localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+      // E. Bağlantı kopması
+      socket.on("disconnectPeer", (id) => {
+        if (peerConnections[id]) {
+          peerConnections[id].close();
+          delete peerConnections[id];
+        }
+      });
 
-            // ICE Candidate (Yol bulma) olayları
-            peerConnection.onicecandidate = event => {
-                if (event.candidate) {
-                    socket.emit('candidate', id, event.candidate);
-                }
-            };
-
-            // Teklif oluştur (Offer)
-            peerConnection.createOffer()
-                .then(sdp => peerConnection.setLocalDescription(sdp))
-                .then(() => {
-                    socket.emit('offer', id, peerConnection.localDescription);
-                });
-        });
-
-        // B. İzleyici: Yayıncıdan gelen teklifi alır
-        socket.on('offer', (id, description) => {
-            peerConnection = new RTCPeerConnection(peerConnectionConfig);
-            
-            peerConnection.setRemoteDescription(description)
-                .then(() => peerConnection.createAnswer())
-                .then(sdp => peerConnection.setLocalDescription(sdp))
-                .then(() => {
-                    socket.emit('answer', id, peerConnection.localDescription);
-                });
-            
-            // Yayıncıdan görüntü geldiğinde ekrana bas
-            peerConnection.ontrack = event => {
-                videoElement.srcObject = event.streams[0];
-            };
-
-            peerConnection.onicecandidate = event => {
-                if (event.candidate) {
-                    socket.emit('candidate', id, event.candidate);
-                }
-            };
-        });
-
-        // C. Yayıncı: İzleyiciden gelen cevabı alır
-        socket.on('answer', (id, description) => {
-            peerConnections[id].setRemoteDescription(description);
-        });
-
-        // D. Her iki taraf: ICE Candidate değişimi
-        socket.on('candidate', (id, candidate) => {
-            const conn = peerConnection ? peerConnection : peerConnections[id];
-            if (conn) {
-                conn.addIceCandidate(new RTCIceCandidate(candidate));
-            }
-        });
-
-        // E. Bağlantı kopması
-        socket.on('disconnectPeer', id => {
-            if (peerConnections[id]) {
-                peerConnections[id].close();
-                delete peerConnections[id];
-            }
-        });
-
-        socket.on('broadcaster', () => {
-            console.log("Yayıncı aktif.");
-        });
+      socket.on("broadcaster", () => {
+        console.log("Yayıncı aktif.");
+      });
     </script>
-</body>
+  </body>
 </html>
